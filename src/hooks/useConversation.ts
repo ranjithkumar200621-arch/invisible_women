@@ -193,7 +193,7 @@ export function useConversation(): UseConversationReturn {
       ]);
 
       if (input.mode !== 'text') {
-        await speak(data.response, language);
+        void speak(data.response, language);
         return;
       }
       setStatus('idle');
