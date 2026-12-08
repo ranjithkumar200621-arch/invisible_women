@@ -181,6 +181,7 @@ export async function extractIntentAndFacts(
     // Build the Bedrock Converse API request
     const response = await fetch(`https://bedrock-runtime.${AWS_REGION}.amazonaws.com/model/${BEDROCK_MODEL_ID}/converse`, {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         'Authorization': `Bearer ${AWS_BEARER_TOKEN_BEDROCK}`,
         'Content-Type': 'application/json',

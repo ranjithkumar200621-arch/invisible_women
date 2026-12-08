@@ -1,9 +1,8 @@
 {
   "schemaVersion": 1,
   "schemeId": "kalaignar-magalir-urimai-thogai-tn-2024",
-  "version": 1,
+  "version": 2,
   "status": "active",
-  
   "name": "Kalaignar Magalir Urimai Thogai Scheme",
   "localizedNames": {
     "ta": "கலைஞர் மகளிர் உரிமைத்தொகை திட்டம்",
@@ -18,8 +17,8 @@
     "pa": "ਕਲੈਨਰ ਮਹਿਲਾ ਅਧਿਕਾਰ ਯੋਜਨਾ",
     "or": "କଲୈନର ମହିଳା ଅଧିକାର ଯୋଜନା"
   },
-  "shortDescription": "Monthly financial assistance of ₹1,000 to women aged 45-60 in Tamil Nadu.",
-  "description": "A Tamil Nadu government scheme providing monthly financial assistance of ₹1,000 to women between 45-60 years of age. The scheme aims to provide financial support to women during their golden years. The amount is transferred directly to the beneficiary's bank account.",
+  "shortDescription": "Tamil Nadu monthly assistance for eligible women heads of households.",
+  "description": "Preliminary check of age and residence. The government verifies the full household criteria.",
   "tags": [
     "women welfare",
     "tamil nadu women",
@@ -28,26 +27,30 @@
     "kalaignar magalir urimai thogai",
     "kmt scheme"
   ],
-  
   "jurisdiction": {
     "level": "state",
     "stateCode": "TN",
     "stateName": "Tamil Nadu"
   },
   "sourceOrganization": "Tamil Nadu Social Welfare and Nutritious Meal Program Department",
-  "officialApplicationUrl": "https://dbttn.gov.in/",
-  "officialSourceUrl": "https://wcd.tn.gov.in/",
-  
+  "officialApplicationUrl": "https://www.tnesevai.tn.gov.in/Pages/ServiceList.aspx",
+  "officialSourceUrl": "https://www.tnurbantree.tn.gov.in/tambaram/wp-content/uploads/sites/19/2023/07/PR-No.52-Kalaignar-Magalir-Urimai-Thittam-Press-Release-19.07.2023.pdf",
   "benefits": [
     {
       "id": "B1",
       "text": "Monthly financial assistance of ₹1,000 (₹12,000 per year)",
-      "amount": { "value": 1000, "currency": "INR", "frequency": "monthly" }
+      "amount": {
+        "value": 1000,
+        "currency": "INR",
+        "frequency": "monthly"
+      }
     }
   ],
-  
   "eligibility": {
-    "askOrder": ["state", "age", "is_woman", "annual_income"],
+    "askOrder": [
+      "state",
+      "age"
+    ],
     "rules": {
       "type": "group",
       "id": "R_ROOT",
@@ -63,116 +66,65 @@
           "value": "TN",
           "reasonCode": "STATE_NOT_COVERED",
           "description": "Applicant must be a resident of Tamil Nadu.",
-          "sourceRef": "wcd-tn-gov-in-kalaignar-magalir-urimai-thogai"
+          "sourceRef": "https://www.tnurbantree.tn.gov.in/tambaram/wp-content/uploads/sites/19/2023/07/PR-No.52-Kalaignar-Magalir-Urimai-Thittam-Press-Release-19.07.2023.pdf"
         },
         {
           "type": "leaf",
           "id": "R_AGE_MIN",
           "field": "age",
           "operator": "gte",
-          "value": 45,
+          "value": 21,
           "reasonCode": "AGE_BELOW_MINIMUM",
-          "description": "Applicant must be at least 45 years old.",
-          "sourceRef": "wcd-tn-gov-in-kalaignar-magalir-urimai-thogai"
-        },
-        {
-          "type": "leaf",
-          "id": "R_AGE_MAX",
-          "field": "age",
-          "operator": "lte",
-          "value": 60,
-          "reasonCode": "AGE_ABOVE_MAXIMUM",
-          "description": "Applicant must be 60 years or younger.",
-          "sourceRef": "wcd-tn-gov-in-kalaignar-magalir-urimai-thogai"
-        },
-        {
-          "type": "leaf",
-          "id": "R_IS_WOMAN",
-          "field": "is_woman",
-          "operator": "is_true",
-          "reasonCode": "NOT_A_WOMAN",
-          "description": "Applicant must be a woman.",
-          "sourceRef": "wcd-tn-gov-in-kalaignar-magalir-urimai-thogai"
-        },
-        {
-          "type": "leaf",
-          "id": "R_INCOME_MAX",
-          "field": "annual_income",
-          "operator": "lte",
-          "value": 200000,
-          "reasonCode": "INCOME_ABOVE_LIMIT",
-          "description": "Annual family income must be at most ₹2,00,000.",
-          "sourceRef": "wcd-tn-gov-in-kalaignar-magalir-urimai-thogai"
+          "description": "The published enrollment notice specifies age 21 or older.",
+          "sourceRef": "https://www.tnurbantree.tn.gov.in/tambaram/wp-content/uploads/sites/19/2023/07/PR-No.52-Kalaignar-Magalir-Urimai-Thittam-Press-Release-19.07.2023.pdf"
         }
       ]
     }
   },
-  
   "requiredDocuments": [
     {
       "id": "D_AADHAAR",
       "name": "Aadhaar card",
-      "description": "Proof of identity, address and bank linkage. Keep the original with you.",
+      "localizedNames": {
+        "ta": "ஆதார் அட்டை"
+      },
       "mandatory": true
     },
     {
-      "id": "D_AGE_PROOF",
-      "name": "Proof of age",
-      "description": "Birth certificate, SSLC mark sheet, or any other age proof document.",
+      "id": "D_RATION",
+      "name": "Family ration card",
+      "localizedNames": {
+        "ta": "குடும்ப அட்டை"
+      },
       "mandatory": true
     },
     {
-      "id": "D_RESIDENCE_PROOF",
-      "name": "Tamil Nadu residence proof",
-      "description": "Ration card, voter ID, or any document showing your address in Tamil Nadu.",
+      "id": "D_POWER",
+      "name": "Electricity bill",
+      "localizedNames": {
+        "ta": "மின் கட்டண ரசீது"
+      },
       "mandatory": true
     },
     {
       "id": "D_BANK",
-      "name": "Bank passbook with Aadhaar linkage",
-      "description": "First page of bank passbook showing Aadhaar number is linked for DBT.",
-      "mandatory": true
-    },
-    {
-      "id": "D_INCOME",
-      "name": "Income certificate",
-      "description": "Income certificate issued by the concerned Tahsildar or competent authority.",
-      "mandatory": true
-    },
-    {
-      "id": "D_PHOTO",
-      "name": "Passport-size photograph",
-      "description": "Recent passport-size photograph of the applicant.",
+      "name": "Bank passbook",
+      "localizedNames": {
+        "ta": "வங்கிக் கணக்குப் புத்தகம்"
+      },
       "mandatory": true
     }
   ],
-  
-  "applicationSteps": [
-    { "id": "S1", "order": 1, "text": "Collect all required documents (Aadhaar, age proof, residence proof, bank passbook, income certificate, photograph).", "channel": "offline" },
-    { "id": "S2", "order": 2, "text": "Visit the nearest Social Welfare Office, Women and Child Development Office, or Taluk Service Centre in your area.", "channel": "offline" },
-    { "id": "S3", "order": 3, "text": "Obtain the application form from the office counter. Some offices may provide online forms on the official website.", "channel": "either" },
-    { "id": "S4", "order": 4, "text": "Fill in the application form with correct personal and family details.", "channel": "either" },
-    { "id": "S5", "order": 5, "text": "Attach photocopies of all required documents (attested by a gazetted officer if required).", "channel": "either" },
-    { "id": "S6", "order": 6, "text": "Submit the completed application to the concerned office. Ask for an acknowledgment receipt.", "channel": "either" },
-    { "id": "S7", "order": 7, "text": "Your application will be verified by the gram panchayat/ward level committee and then by the block level committee.", "channel": "offline" },
-    { "id": "S8", "order": 8, "text": "If approved, the benefit amount will be transferred directly to your bank account via DBT (Direct Benefit Transfer).", "channel": "either" }
-  ],
-  
-  "helplines": [
-    { "name": "Tamil Nadu Women Helpline", "number": "181", "hours": "24x7" },
-    { "name": "Tamil Nadu Social Welfare Helpline", "number": "044-28544000", "hours": "Mon-Sat 10:00-17:00" },
-    { "name": "Toll-free Helpline", "number": "1800-425-1950", "hours": "Mon-Sat 09:00-18:00" }
-  ],
-  
+  "applicationSteps": [],
+  "helplines": [],
   "verification": {
     "verifiedAt": "2026-10-01",
-    "verifiedBy": "Verified against official Tamil Nadu Women and Child Development Department guidelines and schemes list",
+    "verifiedBy": "Tambaram City Municipal Corporation enrollment notice and TNeGA services list",
     "method": "document_review",
     "sourceRetrievedAt": "2026-10-01",
-    "sourceContentHash": "kmt-scheme-tn-2024",
-    "sourceDescription": "Verified against official Tamil Nadu Women and Child Development Department official website and scheme guidelines"
+    "sourceContentHash": "kmut-tambaram-pr52",
+    "sourceDescription": "Historical enrollment guidance. Confirm current dates and requirements before travelling."
   },
-  
   "createdAt": "2026-10-01T00:00:00Z",
   "updatedAt": "2026-10-01T00:00:00Z"
 }

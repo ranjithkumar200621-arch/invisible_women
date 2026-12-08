@@ -92,3 +92,43 @@ describe('Session State Persistence Regression Test', () => {
     expect(session2.facts.state).toBeUndefined();
   });
 });
+
+describe('Browser conversation across server instances', () => {
+  it('carries forward validated answers and accepts a bare Tamil age', async () => {
+    const stateTurn = await processMessage('first-worker', 'தமிழ் நாடு', 'ta', {});
+    expect(stateTurn.nextField).toBe('age');
+    const facts = stateTurn.state.facts;
+    expect(facts).toEqual({ state: 'TN' });
+
+    const result = await processMessage('second-worker', '௨௫.', 'ta', facts);
+    expect(result.state.facts).toEqual({ state: 'TN', age: 25 });
+    expect(result.state.currentStep).toBe('eligibility_result');
+    expect(result.status).toBe('undetermined');
+    expect(result.eligibilityResult?.status).toBe('undetermined');
+    expect(result.response).toContain('அடிப்படை நிபந்தனைகளைப் பூர்த்தி');
+
+    const docs = await processMessage('third-worker', 'ஆவணங்கள்', 'ta', result.state.facts);
+    expect(docs.state.currentStep).toBe('documents');
+    expect(docs.response).toContain('குடும்ப அட்டை');
+
+    const application = await processMessage('fourth-worker', 'விண்ணப்பிப்பது எப்படி', 'ta', docs.state.facts);
+    expect(application.state.currentStep).toBe('application_guidance');
+    expect(application.state.scheme?.officialApplicationUrl).toContain('tnesevai.tn.gov.in');
+    expect(application.state.facts).toEqual({ state: 'TN', age: 25 });
+  });
+
+  it('handles yes without throwing and ignores obsolete browser facts', async () => {
+    const previousAnswers = { state: 'TN', is_woman: true };
+    const result = await processMessage('old-browser', 'ஆம்', 'ta', previousAnswers);
+    expect(result.nextField).toBe('age');
+    expect(result.state.facts).toEqual({ state: 'TN' });
+  });
+
+  it('rejects impossible ages and clears answers when asked to restart', async () => {
+    const impossible = await processMessage('browser', '151', 'en', { state: 'TN' });
+    expect(impossible.nextField).toBe('age');
+    const restarted = await processMessage('browser', 'start over', 'en', { state: 'TN', age: 25 });
+    expect(restarted.nextField).toBe('state');
+    expect(restarted.state.facts).toEqual({});
+  });
+});

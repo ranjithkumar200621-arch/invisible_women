@@ -1,21 +1,12 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import type { ConversationState } from '../types/conversation';
+import { useState, useCallback, useRef } from 'react';
+import type { ChatResponse, ConversationState } from '../server/conversation/types';
 import type { TurnInput } from '../types/api';
 import type { ApiError } from '../types/api';
 
-interface ChatResponse {
-  response: string;
-  state: ConversationState;
-  status: 'needs_information' | 'eligible' | 'not_eligible' | 'undetermined';
-  eligibilityResult?: any;
-  nextField?: string;
-}
-
 interface UseConversationReturn {
-  state: ConversationState | null;
-  stateSnapshot: ConversationState | null;
+  state: ChatResponse['state'] | null;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   currentStep: string;
   language: string;
@@ -25,29 +16,23 @@ interface UseConversationReturn {
     isThinking: boolean;
   };
   error: ApiError | null;
-  setStatus: (status: 'listening' | 'speaking' | 'thinking' | 'idle') => void;
   sendInput: (input: TurnInput) => Promise<void>;
   startListening: (onTranscript: (transcript: string) => void) => Promise<void>;
   stopListening: () => void;
+  transcribe: (audio: Blob, onTranscript: (text: string) => void) => Promise<void>;
   speak: (text: string, language: string) => Promise<void>;
   stopSpeaking: () => void;
-  initializeSession: () => Promise<void>;
-  getAudioContext: () => AudioContext | null;
 }
 
-// Export single AudioContext instance
-let audioContext: AudioContext | null = null;
-let mediaRecorder: MediaRecorder | null = null;
-let audioChunks: Blob[] = [];
-let audioElement: HTMLAudioElement | null = null;
-let currentSessionId: string | null = null;
-let hasSessionStarted: boolean = false;
-
 export function useConversation(): UseConversationReturn {
-  const [state, setState] = useState<ConversationState | null>(null);
-  const [stateSnapshot, setStateSnapshot] = useState<ConversationState | null>(null);
+  const [state, setState] = useState<ChatResponse['state'] | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const audioElement = useRef<HTMLAudioElement | null>(null);
+  const sessionId = useRef<string | null>(null);
+  const answers = useRef<ConversationState['facts']>({});
+  const sending = useRef(false);
   const [history, setHistory] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
-  const [language, setLanguage] = useState('ta');
+  const language = 'ta';
   const [voice, setVoice] = useState({
     isListening: false,
     isSpeaking: false,
@@ -64,109 +49,70 @@ export function useConversation(): UseConversationReturn {
     }));
   }, []);
 
-  const initializeSession = useCallback(async () => {
+  const transcribe = useCallback(async (audio: Blob, onTranscript: (text: string) => void) => {
+    setError(null);
+    setStatus('thinking');
     try {
-      if (hasSessionStarted) return; // Prevent duplicate initialization
-      
-      const sessionId = `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-      currentSessionId = sessionId;
-      hasSessionStarted = true;
-
-      const response = await fetch('/api/sessions', {
+      if (!audio.size || audio.size > 3_000_000) throw new Error('Invalid recording size');
+      const response = await fetch('/api/speech/asr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language }),
+        body: JSON.stringify({
+          audioBase64: await arrayBufferToBase64(await audio.arrayBuffer()),
+          mimeType: audio.type,
+          languageCode: language,
+        }),
       });
 
-      if (response.ok) {
-        const result = await response.json();
-        const data = result.data;
-
-        setState(data.state);
-        setStateSnapshot(data.state);
-        // Note: Don't add welcome message to history here to prevent duplicates
-        // The Gemini conversation layer handles conversation flow
-      }
-    } catch (err) {
-      console.error('Session initialization error:', err);
-      setError({
-        code: 'INVALID_INPUT',
-        message: err instanceof Error ? err.message : 'Failed to initialize session',
-        retryable: true,
-      });
-    }
-  }, [language]);
-
-  const startListening = useCallback(async (onTranscript: (transcript: string) => void) => {
-    setStatus('listening');
-    await startRecording(onTranscript);
-  }, [setStatus]);
-
-  const startRecording = useCallback(async (onTranscript: (transcript: string) => void) => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder = new MediaRecorder(stream);
-      audioChunks = [];
-
-      mediaRecorder.ondataavailable = (event: BlobEvent) => {
-        if (event.data.size > 0) {
-          audioChunks.push(event.data as Blob);
-        }
-      };
-
-      mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-        const audioBuffer = await audioBlob.arrayBuffer();
-        const base64 = await arrayBufferToBase64(audioBuffer);
-
-        try {
-          const response = await fetch('/api/speech/asr', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              audioBase64: base64,
-              languageCode: language,
-            }),
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            setStatus('idle');
-            onTranscript(data.transcript);
-          } else {
-            setStatus('idle');
-            onTranscript('');
-          }
-        } catch (err) {
-          console.error('ASR error:', err);
-          setStatus('idle');
-          onTranscript('');
-        }
-      };
-
-      mediaRecorder.start();
-    } catch (err) {
-      console.error('Microphone access error:', err);
+      if (!response.ok) throw new Error('Transcription failed');
+      const data = await response.json();
+      if (!data.transcript?.trim()) throw new Error('Empty transcript');
+      onTranscript(data.transcript);
+    } catch {
+      setError({ code: 'INVALID_INPUT', message: 'பேச்சைப் புரிந்துகொள்ள முடியவில்லை. மீண்டும் பேசுங்கள் அல்லது பதிலைத் தட்டச்சு செய்யுங்கள்.', retryable: true });
       setStatus('idle');
-      onTranscript('');
     }
   }, [language, setStatus]);
 
-  const stopListening = useCallback(() => {
-    if (mediaRecorder && mediaRecorder.state === 'recording') {
-      mediaRecorder.stop();
-      mediaRecorder.stream.getTracks().forEach(track => track.stop());
+  const startRecording = useCallback(async (onTranscript: (transcript: string) => void) => {
+    setError(null);
+    setStatus('listening');
+    let stream: MediaStream | undefined;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recording = new MediaRecorder(stream);
+      recorder.current = recording;
+      const chunks: Blob[] = [];
+      recording.ondataavailable = event => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recording.onstop = () => {
+        recording.stream.getTracks().forEach(track => track.stop());
+        recorder.current = null;
+        void transcribe(new Blob(chunks, { type: recording.mimeType }), onTranscript);
+      };
+      recording.start();
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      setError({ code: 'INVALID_INPUT', message: 'மைக்ரோஃபோனைப் பயன்படுத்த முடியவில்லை. அனுமதியைச் சரிபார்க்கவும் அல்லது தட்டச்சு செய்யுங்கள்.', retryable: true });
+      setStatus('idle');
     }
-  }, [setStatus]);
+  }, [setStatus, transcribe]);
+
+  const startListening = startRecording;
+
+  const stopListening = useCallback(() => {
+    if (recorder.current?.state === 'recording') recorder.current.stop();
+  }, []);
 
   const speak = useCallback(async (text: string, lang: string) => {
     setStatus('speaking');
 
     try {
       const synth = window.speechSynthesis;
-      const voices = synth.getVoices();
+      const voices = synth?.getVoices() ?? [];
       const preferredVoice = voices.find(v =>
-        v.lang.includes(lang === 'ta' ? 'ta' : lang === 'hi' ? 'hi' : 'en')
+        v.lang.toLowerCase().split('-')[0] === lang
       );
 
       if (synth && preferredVoice) {
@@ -175,6 +121,7 @@ export function useConversation(): UseConversationReturn {
         utterance.lang = lang === 'ta' ? 'ta-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN';
         utterance.onstart = () => setStatus('speaking');
         utterance.onend = () => setStatus('idle');
+        utterance.onerror = () => setStatus('idle');
         synth.speak(utterance);
         return;
       }
@@ -193,49 +140,40 @@ export function useConversation(): UseConversationReturn {
       }
 
       const data = await response.json();
-      audioElement = new Audio(`data:${data.mimeType};base64,${data.audioBase64}`);
-      audioElement.onended = () => setStatus('idle');
-      audioElement.onerror = () => setStatus('idle');
-      await audioElement.play();
-    } catch (err) {
-      console.error('Speak error:', err);
+      const audio = new Audio(`data:${data.mimeType};base64,${data.audioBase64}`);
+      audioElement.current = audio;
+      audio.onended = () => setStatus('idle');
+      audio.onerror = () => setStatus('idle');
+      await audio.play();
+    } catch {
+      setError({ code: 'INVALID_INPUT', message: 'ஒலியை இயக்க முடியவில்லை. பதிலைக் கீழே படிக்கலாம்.', retryable: true });
       setStatus('idle');
     }
   }, [setStatus]);
 
   const stopSpeaking = useCallback(() => {
-    if (audioElement) {
-      audioElement.pause();
-      audioElement = null;
-    }
-    if (window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-  }, []);
-
-  const getAudioContext = useCallback(() => {
-    if (!audioContext) {
-      audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-    }
-    return audioContext;
+    audioElement.current?.pause();
+    audioElement.current = null;
+    window.speechSynthesis?.cancel();
   }, []);
 
   const sendInput = useCallback(async (input: TurnInput) => {
-    if (!currentSessionId) {
-      console.error('Session not initialized. Call initializeSession first.');
-      return;
-    }
+    const userText = (input.mode === 'tap' ? input.quickReply : input.text).trim();
+    if (!userText || sending.current) return;
 
+    sending.current = true;
+    setError(null);
     setStatus('thinking');
 
     try {
-      // Use /api/chat endpoint which connects to Gemini conversation service
+      sessionId.current ??= crypto.randomUUID();
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: currentSessionId,
-          message: input.mode === 'tap' ? '' : input.text,
+          sessionId: sessionId.current,
+          message: userText,
+          answers: answers.current,
           language,
         }),
       });
@@ -246,12 +184,8 @@ export function useConversation(): UseConversationReturn {
 
       const data: ChatResponse = await response.json();
 
-      if (data.state) {
-        setState(data.state);
-        setStateSnapshot(data.state);
-      }
-
-      const userText = input.mode === 'tap' ? 'Tap: ' + input.quickReply : input.text;
+      setState(data.state);
+      answers.current = data.state.facts ?? {};
       setHistory((prev) => [
         ...prev,
         { role: 'user', text: userText },
@@ -259,35 +193,35 @@ export function useConversation(): UseConversationReturn {
       ]);
 
       if (input.mode !== 'text') {
-        speak(data.response, language);
+        await speak(data.response, language);
+        return;
       }
-    } catch (err) {
+      setStatus('idle');
+    } catch {
       setError({
         code: 'NETWORK_TIMEOUT',
-        message: err instanceof Error ? err.message : 'Unknown error',
+        message: 'பதிலை அனுப்ப முடியவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.',
         retryable: true,
       });
-    } finally {
       setStatus('idle');
+    } finally {
+      sending.current = false;
     }
   }, [language, speak, setStatus]);
 
   return {
     state,
-    stateSnapshot,
     history,
     language,
     currentStep: state?.currentStep || 'language_selection',
     voice,
     error,
-    setStatus,
     sendInput,
     startListening,
     stopListening,
+    transcribe,
     speak,
     stopSpeaking,
-    initializeSession,
-    getAudioContext,
   };
 }
 

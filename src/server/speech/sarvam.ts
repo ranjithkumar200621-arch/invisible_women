@@ -22,6 +22,7 @@ const TTS_MODEL = 'bulbul:v3';
 
 export interface SarvamASROptions {
   audioBase64: string;
+  mimeType?: string;
   languageCode: string; // e.g., 'ta', 'hi', 'te'
 }
 
@@ -51,41 +52,26 @@ export async function speechToText(options: SarvamASROptions): Promise<SarvamASR
     throw new Error('SARVAM_API_KEY environment variable is required');
   }
 
-  // Map language codes to Sarvam BCP-47 format
-  const sarvamLanguageMap: Record<string, string> = {
-    'ta': 'ta-IN',
-    'hi': 'hi-IN',
-    'te': 'te-IN',
-    'en': 'en-IN',
-    'kn': 'kn-IN',
-    'ml': 'ml-IN',
-    'bn': 'bn-IN',
-    'mr': 'mr-IN',
-    'gu': 'gu-IN',
-    'pa': 'pa-IN',
-    'or': 'or-IN',
-  };
-
   const sarvamLanguage = sarvamLanguageMap[options.languageCode] || 'ta-IN';
 
-  // Convert base64 to blob for multipart upload
-  const binaryString = atob(options.audioBase64);
-  const len = binaryString.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  const audioBlob = new Blob([bytes], { type: 'audio/webm' });
+  const mimeType = options.mimeType?.split(';')[0] || 'audio/webm';
+  const extension = ({
+    'audio/webm': 'webm', 'audio/mp4': 'm4a', 'video/mp4': 'mp4',
+    'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
+    'audio/ogg': 'ogg', 'audio/aac': 'aac', 'audio/flac': 'flac',
+  } as Record<string, string>)[mimeType];
+  const bytes = Buffer.from(options.audioBase64, 'base64');
+  const audioBlob = new Blob([bytes], { type: extension ? mimeType : 'application/octet-stream' });
 
-  // Create multipart form data
   const formData = new FormData();
-  formData.append('file', audioBlob, 'audio.webm');
+  formData.append('file', audioBlob, extension ? `audio.${extension}` : 'audio');
   formData.append('model', ASR_MODEL);
   formData.append('language_code', sarvamLanguage);
 
   try {
     const response = await fetch(ASR_ENDPOINT, {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: {
         'api-subscription-key': SARVAM_API_KEY, // Correct header for Sarvam
       },
@@ -121,43 +107,12 @@ export async function textToSpeech(payload: SarvamTTSPayload): Promise<SarvamTTS
     throw new Error('SARVAM_API_KEY environment variable is required');
   }
 
-  // Map language codes to Sarvam BCP-47 format
-  const sarvamLanguageMap: Record<string, string> = {
-    'ta': 'ta-IN',
-    'hi': 'hi-IN',
-    'te': 'te-IN',
-    'en': 'en-IN',
-    'kn': 'kn-IN',
-    'ml': 'ml-IN',
-    'bn': 'bn-IN',
-    'mr': 'mr-IN',
-    'gu': 'gu-IN',
-    'pa': 'pa-IN',
-    'or': 'or-IN',
-  };
-
   const sarvamLanguage = sarvamLanguageMap[payload.languageCode] || 'ta-IN';
-
-  // Map language to speaker (for bulbul:v3)
-  const speakerMap: Record<string, string> = {
-    'ta': 'priya',
-    'hi': 'neha',
-    'te': 'lalitha',
-    'en': 'sarah',
-    'kn': 'ashwini',
-    'ml': 'ananya',
-    'bn': 'payal',
-    'mr': 'kavita',
-    'gu': 'maithili',
-    'pa': 'harman',
-    'or': 'smriti',
-  };
-
-  const speaker = payload.speaker || speakerMap[payload.languageCode] || 'shubh';
 
   try {
     const response = await fetch(TTS_ENDPOINT, {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: {
         'api-subscription-key': SARVAM_API_KEY, // Correct header for Sarvam
         'Content-Type': 'application/json',
@@ -166,7 +121,8 @@ export async function textToSpeech(payload: SarvamTTSPayload): Promise<SarvamTTS
         text: payload.text,
         model: TTS_MODEL,
         language_code: sarvamLanguage,
-        speaker,
+        speaker: payload.speaker || 'priya',
+        output_audio_codec: 'wav',
         pace: payload.pace ?? 1,
       }),
     });
@@ -184,7 +140,7 @@ export async function textToSpeech(payload: SarvamTTSPayload): Promise<SarvamTTS
 
     return {
       audioBase64,
-      mimeType: 'audio/mp3',
+      mimeType: 'audio/wav',
     };
   } catch (error) {
     console.error('Sarvam TTS error:', error);

@@ -1,41 +1,23 @@
-/**
- * src/app/api/chat/route.ts — Chat endpoint
- *
- * POST /api/chat
- * Request: { sessionId, message, language }
- * Response: { response, state, status, eligibilityResult?, nextField? }
- */
-
 import type { NextRequest } from 'next/server';
 import { processMessage } from '@/src/server/conversation/service';
-
-interface ChatRequest {
-  sessionId: string;
-  message: string;
-  language?: string;
-}
+import { isLanguageCode } from '@/src/types/language';
 
 export async function POST(request: NextRequest): Promise<Response> {
+  const body = await request.json().catch(() => null);
+  const { sessionId, message, language = 'ta', answers } = body ?? {};
+  if (
+    typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 120 ||
+    typeof message !== 'string' || !message.trim() || message.length > 2000 ||
+    !isLanguageCode(language) ||
+    (answers !== undefined && (!answers || typeof answers !== 'object' || Array.isArray(answers)))
+  ) {
+    return Response.json({ error: 'Invalid chat input' }, { status: 400 });
+  }
+
   try {
-    const body: ChatRequest = await request.json();
-    const { sessionId, message, language = 'ta' } = body;
-
-    if (!sessionId || !message) {
-      return Response.json(
-        { error: 'Missing sessionId or message' },
-        { status: 400 }
-      );
-    }
-
-    // Process the message
-    const result = await processMessage(sessionId, message, language as any);
-
-    return Response.json(result, { status: 200 });
+    return Response.json(await processMessage(sessionId, message, language, answers));
   } catch (error) {
     console.error('Chat API error:', error);
-    return Response.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    return Response.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

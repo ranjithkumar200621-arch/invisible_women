@@ -11,11 +11,11 @@ import { speechToText } from '@/src/server/speech/sarvam';
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json();
-    const { audioBase64, languageCode } = body;
+    const { audioBase64, mimeType, languageCode } = body;
 
-    if (!audioBase64) {
+    if (typeof audioBase64 !== 'string' || !audioBase64 || audioBase64.length > 4_000_000) {
       return NextResponse.json(
-        { error: 'audioBase64 is required' },
+        { error: 'audioBase64 is required and must be at most 4 MB' },
         { status: 400 }
       );
     }
@@ -30,6 +30,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Call Sarvam ASR
     const result = await speechToText({
       audioBase64,
+      mimeType: typeof mimeType === 'string' ? mimeType : undefined,
       languageCode,
     });
 

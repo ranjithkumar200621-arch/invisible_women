@@ -137,6 +137,8 @@ export function validateFactValue(
       return { valid: true, value: rawValue as FactValueTypes[FactKey] };
     }
   }
+
+  return { valid: false, reason: 'unknown fact key' };
 }
 
 /**
