@@ -27,6 +27,7 @@ interface UseConversationReturn {
 export function useConversation(): UseConversationReturn {
   const [state, setState] = useState<ChatResponse['state'] | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  const speechRequest = useRef<AbortController | null>(null);
   const audioElement = useRef<HTMLAudioElement | null>(null);
   const sessionId = useRef<string | null>(null);
   const answers = useRef<ConversationState['facts']>({});
@@ -105,9 +106,27 @@ export function useConversation(): UseConversationReturn {
     if (recorder.current?.state === 'recording') recorder.current.stop();
   }, []);
 
+  const stopSpeaking = useCallback(() => {
+    speechRequest.current?.abort();
+    speechRequest.current = null;
+    audioElement.current?.pause();
+    audioElement.current = null;
+    window.speechSynthesis?.cancel();
+    setVoice(previous => ({ ...previous, isSpeaking: false }));
+  }, []);
+
   const speak = useCallback(async (text: string, lang: string) => {
+    stopSpeaking();
+    setError(null);
+    const controller = new AbortController();
+    speechRequest.current = controller;
     setStatus('speaking');
 
+    const finish = () => {
+      if (!controller.signal.aborted) {
+        setVoice(previous => ({ ...previous, isSpeaking: false }));
+      }
+    };
     try {
       const synth = window.speechSynthesis;
       const voices = synth?.getVoices() ?? [];
@@ -119,15 +138,15 @@ export function useConversation(): UseConversationReturn {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.voice = preferredVoice;
         utterance.lang = lang === 'ta' ? 'ta-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN';
-        utterance.onstart = () => setStatus('speaking');
-        utterance.onend = () => setStatus('idle');
-        utterance.onerror = () => setStatus('idle');
+        utterance.onend = finish;
+        utterance.onerror = finish;
         synth.speak(utterance);
         return;
       }
 
       const response = await fetch('/api/speech/tts', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text,
@@ -140,22 +159,18 @@ export function useConversation(): UseConversationReturn {
       }
 
       const data = await response.json();
+      if (controller.signal.aborted) return;
       const audio = new Audio(`data:${data.mimeType};base64,${data.audioBase64}`);
       audioElement.current = audio;
-      audio.onended = () => setStatus('idle');
-      audio.onerror = () => setStatus('idle');
+      audio.onended = finish;
+      audio.onerror = finish;
       await audio.play();
     } catch {
-      setError({ code: 'INVALID_INPUT', message: 'ஒலியை இயக்க முடியவில்லை. பதிலைக் கீழே படிக்கலாம்.', retryable: true });
-      setStatus('idle');
+      if (controller.signal.aborted) return;
+      setError({ code: 'INVALID_INPUT', message: 'ஒலி வரவில்லை. மீண்டும் கேட்கும் பொத்தானை அழுத்துங்கள்.', retryable: true });
+      finish();
     }
-  }, [setStatus]);
-
-  const stopSpeaking = useCallback(() => {
-    audioElement.current?.pause();
-    audioElement.current = null;
-    window.speechSynthesis?.cancel();
-  }, []);
+  }, [setStatus, stopSpeaking]);
 
   const sendInput = useCallback(async (input: TurnInput) => {
     const userText = (input.mode === 'tap' ? input.quickReply : input.text).trim();

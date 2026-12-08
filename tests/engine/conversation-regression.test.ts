@@ -105,7 +105,7 @@ describe('Browser conversation across server instances', () => {
     expect(result.state.currentStep).toBe('eligibility_result');
     expect(result.status).toBe('undetermined');
     expect(result.eligibilityResult?.status).toBe('undetermined');
-    expect(result.response).toContain('அடிப்படை நிபந்தனைகளைப் பூர்த்தி');
+    expect(result.response).toContain('இந்தத் திட்டத்துக்குப் பொருந்துகின்றன');
 
     const docs = await processMessage('third-worker', 'ஆவணங்கள்', 'ta', result.state.facts);
     expect(docs.state.currentStep).toBe('documents');
@@ -131,4 +131,11 @@ describe('Browser conversation across server instances', () => {
     expect(restarted.nextField).toBe('state');
     expect(restarted.state.facts).toEqual({});
   });
+});
+
+it('offers guidance when someone does not know their age', async () => {
+  const turn = await processMessage('unknown-age', 'தெரியவில்லை.', 'ta', { state: 'TN' });
+  expect(turn.state.currentStep).toBe('eligibility_result');
+  expect(turn.status).toBe('undetermined');
+  expect(turn.state.facts).toEqual({ state: 'TN' });
 });

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Enter `தமிழ்நாடு` and then `25`. The chat should show a preliminary result and offer documents and application guidance.
+Open http://localhost:3000. Tap **கேட்கத் தொடங்கு**, then **ஆம், தமிழ்நாடு**. Say `25` using the microphone or enter it under **தட்டச்சு**. Say `அடுத்து` or tap the next button to hear what to bring and where to ask for help.
 
 Text chat works without credentials. Add `SARVAM_API_KEY` to `.env.local` for audio transcription and server-side speech playback. The browser can also read replies aloud if it has a Tamil voice. `AWS_BEARER_TOKEN_BEDROCK` is optional for free-form intent and answer extraction.
 

@@ -1,191 +1,110 @@
 'use client';
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useState } from 'react';
 import { useConversation } from '../hooks/useConversation';
 
+const opening = 'வணக்கம்! இந்தத் திட்டத்தில், தகுதியுள்ள குடும்பத் தலைவிகளுக்கு மாதம் ஆயிரம் ரூபாய் கிடைக்கும். இரண்டு கேள்விகள் கேட்பேன். பேசும் பொத்தானை அழுத்திப் பேசுங்கள். பேசி முடித்ததும் நிறுத்தும் பொத்தானை அழுத்துங்கள். நீங்கள் தமிழ்நாட்டில் வசிக்கிறீர்களா? ஆம் என்றால் பச்சை பொத்தானை அழுத்துங்கள். வேறு மாநிலம் என்றால் அதன் பெயரைச் சொல்லுங்கள்.';
+
 export default function Home() {
-  const { state, history, currentStep, voice, language, sendInput, startListening, stopListening, speak, stopSpeaking, transcribe, error } = useConversation();
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { state, history, currentStep, voice, language, sendInput, startListening, stopListening, speak, stopSpeaking, error } = useConversation();
+  const [started, setStarted] = useState(false);
+  const [showKeyboard, setShowKeyboard] = useState(false);
+  const busy = voice.isThinking || voice.isListening;
+  const latest = history.at(-1)?.text ?? opening;
+  const next = currentStep === 'eligibility_result'
+    ? { label: '📄 என்ன எடுத்துச் செல்ல வேண்டும்?', message: 'ஆவணங்கள்' }
+    : currentStep === 'documents'
+      ? { label: '📍 எங்கே போக வேண்டும்?', message: 'விண்ணப்பிப்பது எப்படி' }
+      : null;
+  const askingAge = currentStep === 'collecting_facts' && state?.missingFields?.includes('age') && Boolean(state.facts?.state);
+  const askingState = !state?.facts?.state && ['language_selection', 'intent_discovery', 'collecting_facts'].includes(currentStep);
 
-  // Scroll to bottom of messages
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [history, scrollToBottom]);
-
-  const handleSpeechToggle = async () => {
-    if (voice.isListening) {
-      stopListening();
-    } else if (!voice.isThinking) {
-      stopSpeaking();
-      await startListening(text => { void sendInput({ mode: 'voice', text }); });
-    }
-  };
-
-  // Handle text submit
-  const handleTextSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const form = e.target as HTMLFormElement;
-    const input = form.querySelector('input') as HTMLInputElement;
-    const text = input.value.trim();
-    
-    if (text && !voice.isThinking && !voice.isListening) {
-      sendInput({ mode: 'text', text });
-      input.value = '';
-    }
-  };
-
-  const playTTS = async (text: string) => {
+  function answer(text: string) {
+    if (!text.trim()) return;
+    const message = next && /^(?:அடுத்து|அடுத்தது|அடுத்து என்ன)[.!?]?$/.test(text.trim())
+      ? next.message
+      : askingState && /^(?:ஆம்|ஆமாம்|ஆமா)[.!?]?$/.test(text.trim()) ? 'தமிழ்நாடு' : text;
     stopSpeaking();
-    await speak(text, language);
-  };
+    void sendInput({ mode: 'voice', text: message });
+  }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Header */}
+    <main className="guided-app">
       <header className="app-header">
-        <div className="icon-bot">👩</div>
-        <h1>கலைஞர் மகளிர் உரிமைத்தொகை</h1>
-        <p>Kalaignar Magalir Urimai Thogai</p>
+        <h1>மகளிர் உரிமைத்தொகை உதவி</h1>
       </header>
 
-      {/* Status Bar */}
-      {(voice.isListening || voice.isSpeaking || voice.isThinking) && (
-        <div className={`status-bar ${voice.isListening ? 'recording' : voice.isThinking ? 'thinking' : ''}`}>
-          {voice.isListening && '🎤 Listening...'}
-          {voice.isThinking && '🤔 Processing...'}
-          {voice.isSpeaking && '🔊 Speaking...'}
+      <section className="guided-card" aria-label="திட்ட உதவி">
+        <div className="guided-prompt" aria-live="polite" aria-atomic="true">
+          {voice.isThinking ? 'ஒரு நிமிடம்…' : latest}
         </div>
-      )}
-
-      {/* Main Content */}
-      <main className="main-content flex-1">
-        {/* Conversation History */}
-        <div className="conversation-container">
-          <div className="message-list">
-            {history.length === 0 ? (
-              <div className="empty-state">
-                <div className="icon">👩</div>
-                <h2>Welcome to The Invisible Woman</h2>
-                <p>கலைஞர் மகளிர் உரிமைத் திட்டம் பற்றிய தகவலும் அடிப்படைத் தகுதிச் சரிபார்ப்பும்.</p>
-                <p style={{ marginTop: '16px', fontSize: '0.9rem', color: '#666' }}>
-                 நீங்கள் எந்த மாநிலத்தில் வாழ்கிறீர்கள்? பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.
-                </p>
-              </div>
-            ) : (
-              history.map((msg, idx) => (
-                <div key={idx} className={`message ${msg.role}`}>
-                  <div className="message-avatar">{msg.role === 'user' ? '👤' : '👩'}</div>
-                  <div className="message-content" style={{ whiteSpace: 'pre-line' }}>{msg.text}</div>
-                </div>
-              ))
-            )}
-            {voice.isThinking && (
-              <div className="message assistant">
-                <div className="message-avatar">👩</div>
-                <div className="message-content">
-                  <div className="loading-container">
-                    <div className="spinner"></div>
-                    <p>Thinking...</p>
-                  </div>
-                </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-        </div>
-
-        {currentStep === 'application_guidance' && state?.scheme?.officialApplicationUrl && (
-          <a href={state.scheme.officialApplicationUrl} target="_blank" rel="noreferrer">
-            அரசு இ-சேவை பட்டியல் · Official e-Sevai services
-          </a>
-        )}
-      </main>
-
-      <footer className="input-container">
         {error && <p role="alert">{error.message}</p>}
-        {history.length > 0 && (
-          <div className="input-actions">
-            <button type="button" disabled={voice.isThinking || voice.isListening}
-              onClick={() => sendInput({ mode: 'voice', text: 'ஆவணங்கள்' })}>
-              ஆவணங்கள் · Documents
+
+        {!started ? (
+          <button className="guided-primary" onClick={() => {
+            setStarted(true);
+            void speak(opening, language);
+          }}>
+            🔊 கேட்கத் தொடங்கு
+          </button>
+        ) : (
+          <div className="guided-actions">
+            {askingState && <button className="guided-primary" disabled={busy} onClick={() => answer('தமிழ்நாடு')}>✓ ஆம், தமிழ்நாடு</button>}
+
+            {next && <button className="guided-primary" disabled={busy} onClick={() => answer(next.message)}>{next.label}</button>}
+
+            {currentStep === 'application_guidance' && state?.scheme?.officialApplicationUrl && (
+              <a className="guided-primary" href={state.scheme.officialApplicationUrl} target="_blank" rel="noreferrer">
+                ↗ அரசு இ-சேவை பட்டியல்
+              </a>
+            )}
+
+            <button className={!next && !askingState && currentStep !== 'application_guidance' ? 'guided-primary' : ''} disabled={voice.isThinking} onClick={() => {
+              if (voice.isListening) {
+                stopListening();
+              } else {
+                stopSpeaking();
+                void startListening(answer);
+              }
+            }}>
+              {voice.isListening ? '⏹ பேசி முடித்தேன்' : '🎤 பேசிப் பதில் சொல்லுங்கள்'}
             </button>
-            <button type="button" disabled={voice.isThinking || voice.isListening}
-              onClick={() => sendInput({ mode: 'voice', text: 'விண்ணப்பிப்பது எப்படி' })}>
-              விண்ணப்பிப்பது எப்படி · How to apply
-            </button>
+
+            {askingAge && <button disabled={busy} onClick={() => answer('தெரியவில்லை')}>என் வயது தெரியவில்லை</button>}
+
+            <div className="guided-secondary">
+              <button disabled={busy} onClick={() => {
+                if (voice.isSpeaking) stopSpeaking();
+                else void speak(latest, language);
+              }}>
+                {voice.isSpeaking ? '⏹ ஒலியை நிறுத்து' : '🔊 மீண்டும் கேள்'}
+              </button>
+              <button disabled={busy} onClick={() => setShowKeyboard(!showKeyboard)} aria-expanded={showKeyboard}>
+                ⌨ தட்டச்சு
+              </button>
+            </div>
+
+            {showKeyboard && (
+              <form className="text-input-container" onSubmit={event => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const text = String(new FormData(form).get('answer') ?? '').trim();
+                if (text && !busy) {
+                  answer(text);
+                  form.reset();
+                }
+              }}>
+                <input name="answer" aria-label="உங்கள் பதில்" placeholder="உங்கள் பதில்" disabled={busy} />
+                <button disabled={busy}>அனுப்பு</button>
+              </form>
+            )}
+
+            {currentStep === 'application_guidance' && (
+              <button disabled={busy} onClick={() => answer('மீண்டும் தொடங்கு')}>↻ மீண்டும் தொடங்கு</button>
+            )}
           </div>
         )}
-
-        {/* Action Buttons */}
-        <div className="input-actions">
-          <button
-            className={voice.isListening ? 'listening' : 'primary'}
-            onClick={handleSpeechToggle}
-            disabled={voice.isThinking}
-            aria-label={voice.isListening ? 'Stop recording' : 'Start voice recording'}
-          >
-            {voice.isListening ? '⏹️ Stop' : '🎤 Speak'}
-          </button>
-          
-          <label className="secondary" style={{ cursor: 'pointer' }}>
-            <input
-              type="file"
-              accept="audio/*"
-              className="hidden"
-              onChange={event => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (file) void transcribe(file, text => { void sendInput({ mode: 'voice', text }); });
-              }}
-              disabled={voice.isThinking || voice.isListening}
-            />
-            📁 Upload
-          </label>
-
-          <button
-            className={voice.isThinking ? 'disabled' : 'secondary'}
-            onClick={() => {
-              if (history.length > 0) {
-                const lastResponse = history[history.length - 1]?.text;
-                if (lastResponse) playTTS(lastResponse);
-              }
-            }}
-            disabled={voice.isThinking || voice.isListening || history.length === 0}
-          >
-            🔄 Repeat
-          </button>
-        </div>
-
-        {/* Text Input Form */}
-        <form onSubmit={handleTextSubmit} className="text-input-container">
-          <input
-            type="text"
-            placeholder="Type your message..."
-            disabled={voice.isThinking || voice.isListening}
-            aria-label="Type your message"
-            autoComplete="off"
-          />
-          <button 
-            type="submit"
-            disabled={voice.isThinking || voice.isListening}
-          >
-            Send
-          </button>
-        </form>
-
-        <p className="hint-text">
-          Speak or type in {language === 'ta' ? 'Tamil' : 'English'}
-        </p>
-      </footer>
-
-      {/* Footer */}
-      <footer className="app-footer">
-        <p>Independent information tool · சுயாதீன தகவல் உதவிக்கருவி</p>
-      </footer>
-    </div>
+      </section>
+    </main>
   );
 }

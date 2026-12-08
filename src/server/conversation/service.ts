@@ -94,6 +94,19 @@ export async function processMessage(
     };
   }
 
+  if (/^(தெரியவில்லை|தெரியல|i don['’]t know|not sure)[.!]?$/.test(msgLower)) {
+    state.currentStep = 'eligibility_result';
+    state.lastEligibility = null;
+    persist();
+    return {
+      response: language === 'ta'
+        ? 'பரவாயில்லை. இந்தத் தகவல் இல்லாமல் தகுதியைச் சொல்ல முடியாது. அடுத்து என்று சொல்லுங்கள். என்ன எடுத்துச் செல்ல வேண்டும் என்று சொல்கிறேன்.'
+        : 'That is okay. I cannot check without that answer. You can still see what to take and where to ask.',
+      state,
+      status: 'undetermined',
+    };
+  }
+
   const supportedInput = extractWithKeywords(normalized, state.schemeId, language);
   if (supportedInput.intent === 'ask_documents') return showDocuments(state, language);
   if (supportedInput.intent === 'ask_how_to_apply') return showApplicationGuidance(state, language);
@@ -135,13 +148,13 @@ export async function processMessage(
 function getQuestionForField(field: string, language: LanguageCode): string {
   const questions: Record<string, Partial<Record<LanguageCode, string>>> = {
     state: {
-      ta: 'நீங்கள் எந்த மாநிலத்தில் வாழ்கிறீர்கள்?',
+      ta: 'நீங்கள் எந்த மாநிலத்தில் இருக்கிறீர்கள்? மாநிலத்தின் பெயரைச் சொல்லுங்கள்.',
       en: 'Which state do you live in?',
       hi: 'आप किस राज्य में रहते हैं?',
       te: 'మీరు ఏ రాష్ట్రంలో నివసిస్తున్నారు?',
     },
     age: {
-      ta: 'உங்கள் வயது என்ன?',
+      ta: 'உங்களுக்கு எத்தனை வயது? வயதை மட்டும் சொல்லுங்கள்.',
       en: 'How old are you?',
       hi: 'आपकी आयु क्या है?',
       te: 'మీ వయస్సు ఎంత?',
@@ -168,8 +181,8 @@ function showEligibilityResult(
   const meetsBasics = result.status === 'eligible';
   const response = language === 'ta'
     ? meetsBasics
-      ? 'வயது மற்றும் வசிப்பிடம் குறித்த அடிப்படை நிபந்தனைகளைப் பூர்த்தி செய்கிறீர்கள். குடும்பத் தகுதியை அரசு சரிபார்க்கும்.'
-      : 'வயது அல்லது வசிப்பிடம் குறித்த அடிப்படை நிபந்தனை பூர்த்தியாகவில்லை. தற்போதைய விதிகளை அரசு சேவை மையத்தில் சரிபார்க்கவும்.'
+      ? 'உங்கள் வயதும் நீங்கள் வசிக்கும் இடமும் இந்தத் திட்டத்துக்குப் பொருந்துகின்றன. உங்கள் குடும்பத்துக்கு பணம் கிடைக்குமா என்பதை அரசு பார்த்துச் சொல்லும். அடுத்து என்று சொல்லுங்கள். என்ன எடுத்துச் செல்ல வேண்டும் என்று சொல்கிறேன்.'
+      : 'இந்தத் திட்டத்துக்கு உங்கள் வயதோ, நீங்கள் வசிக்கும் இடமோ பொருந்தவில்லை. உங்களுக்கு என்ன உதவி கிடைக்கும் என்று அருகிலுள்ள இ-சேவை மையத்தில் கேட்கலாம்.'
     : meetsBasics
       ? 'You meet the basic age and residence checks. The government verifies the full household criteria.'
       : 'Your answers did not pass the basic age or residence check. Confirm the current rules with a government service centre.';
@@ -180,11 +193,11 @@ function showEligibilityResult(
 function showDocuments(state: ConversationState, language: LanguageCode): ChatResponse {
   const tamil = language === 'ta';
   const intro = tamil
-    ? 'முந்தைய விண்ணப்ப முகாம்களில் கேட்ட ஆவணங்கள். தற்போது தேவையான ஆவணங்களை அரசு சேவை மையத்தில் உறுதிப்படுத்துங்கள்.'
+    ? 'போன முறை விண்ணப்பம் வாங்கியபோது இந்த நான்கு ஆவணங்களைக் கேட்டார்கள். இப்போது என்ன வேண்டும் என்று இ-சேவை மையத்தில் கேட்டுத் தெரிந்துகொள்ளுங்கள்.'
     : 'Documents requested at previous enrollment camps. Confirm the current requirements with a government service centre.';
   const documents = schemeData.requiredDocuments.map(doc => tamil ? doc.localizedNames.ta : doc.name);
   return {
-    response: [intro, ...documents].join('\n'),
+    response: [intro, ...documents, ...(tamil ? ['எங்கே போக வேண்டும் என்று கேட்க, அடுத்து என்று சொல்லுங்கள்.'] : [])].join('\n'),
     state: { ...state, currentStep: 'documents' },
     status: 'needs_information',
   };
@@ -193,7 +206,7 @@ function showDocuments(state: ConversationState, language: LanguageCode): ChatRe
 function showApplicationGuidance(state: ConversationState, language: LanguageCode): ChatResponse {
   return {
     response: language === 'ta'
-      ? 'தற்போது விண்ணப்பங்கள் ஏற்கப்படுகிறதா, எங்கு விண்ணப்பிக்க வேண்டும் என்பதை அருகிலுள்ள இ-சேவை மையத்தில் கேளுங்கள். விண்ணப்ப நிலையை இ-சேவை மூலம் சரிபார்க்கலாம்.'
+      ? 'உங்கள் ஊருக்கு அருகில் உள்ள அரசு இ-சேவை மையத்துக்குப் போங்கள். அங்கே “மகளிர் உரிமைத்தொகைக்கு இப்போது விண்ணப்பிக்கலாமா?” என்று கேளுங்கள். எங்கே போக வேண்டும், என்ன எடுத்துச் செல்ல வேண்டும் என்று அவர்கள் சொல்வார்கள். ஏற்கெனவே விண்ணப்பித்திருந்தால், உங்கள் விண்ணப்பம் என்ன ஆனது என்றும் கேட்கலாம்.'
       : 'Ask your nearest e-Sevai centre whether applications are open and where to submit one. You can check application status through e-Sevai.',
     state: { ...state, currentStep: 'application_guidance' },
     status: 'needs_information',
@@ -216,13 +229,13 @@ export function extractWithKeywords(message: string, currentSchemeId: string | n
   const facts: { state?: string; age?: number } = {};
 
   // age
-  const ageMatch = message.match(/\b(\d{1,3})\s*(வயது|-?years?\b)/i);
+  const ageMatch = message.match(/\b(\d{1,3})\s*(வயது|வயசு|-?years?\b)/i);
   if (ageMatch && ageMatch[1]) {
     facts.age = parseInt(ageMatch[1], 10);
   }
 
   // state - Tamil Nadu
-  if (/தமிழ்\s*நாடு|\btamil\s*nadu\b/.test(msgLower) || msgLower.trim() === 'tn') {
+  if (/தமிழ்\s*நா(?:டு|ட்டில்)|\btamil\s*nadu\b/.test(msgLower) || msgLower.trim() === 'tn') {
     facts.state = 'TN';
   }
   // Other states

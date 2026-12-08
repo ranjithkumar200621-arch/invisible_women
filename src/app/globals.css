@@ -531,3 +531,66 @@ body {
     border-width: 1px;
   }
 }
+
+.guided-app {
+  min-height: 100dvh;
+}
+
+.guided-card {
+  width: min(100% - 2rem, 34rem);
+  margin: 1.5rem auto;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: #fff;
+  color: #17221b;
+  box-shadow: 0 4px 24px #14322016;
+}
+
+.guided-prompt {
+  font-size: clamp(1.15rem, 4.5vw, 1.5rem);
+  line-height: 1.7;
+  white-space: pre-line;
+  margin-bottom: 1.25rem;
+}
+
+.guided-actions {
+  display: grid;
+  gap: .75rem;
+}
+
+.guided-card button,
+.guided-card .guided-primary {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: .65rem .8rem;
+  border: 1px solid #507364;
+  border-radius: .6rem;
+  background: #f3f9f5;
+  color: #163e2c;
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.guided-card .guided-primary {
+  background: #145b3d;
+  border-color: #145b3d;
+  color: white;
+  font-weight: 700;
+}
+
+.guided-card button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.guided-secondary {
+  display: flex;
+  gap: .5rem;
+}
+
+.guided-card .text-input-container button {
+  width: auto;
+}

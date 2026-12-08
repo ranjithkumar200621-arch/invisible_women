@@ -5,7 +5,6 @@ export const metadata: Metadata = {
   title: "The Invisible Woman - Government Scheme Assistant",
   description: "Voice-first access to Tamil Nadu government women's welfare schemes. Get information about benefits, eligibility, and application procedures in your language.",
   keywords: ["government schemes", "women welfare", "Tamil Nadu", "voice assistant", "Kalaignar Magalir Urimai Thogai"],
-  authors: [{ name: "Government of Tamil Nadu" }],
   generator: "The Invisible Woman",
   referrer: "origin",
   category: "Government Services",
@@ -30,9 +29,7 @@ export default function RootLayout({
   return (
     <html lang="ta" dir="auto">
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
         <meta name="theme-color" content="#2c5f8d" />
-        <link rel="manifest" href="/manifest.json" />
       </head>
       <body>{children}</body>
     </html>
